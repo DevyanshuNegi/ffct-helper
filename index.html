@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Complete VTOP Timetable Planner</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f0f2f5; padding: 20px; }
+        .container { max-width: 1280px; margin: 0 auto; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        h1 { text-align: center; color: #1a73e8; margin-bottom: 25px; }
+        
+        /* Controls Section */
+        .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; padding: 20px; background: #e8f0fe; border-radius: 10px; border: 1px solid #d2e3fc; margin-bottom: 20px; }
+        .control-group label { display: block; font-weight: 700; margin-bottom: 8px; color: #444; }
+        select { width: 100%; padding: 10px; border-radius: 6px; border: 1px solid #ccc; font-size: 14px; background: white; }
+        
+        .btn-group { display: flex; align-items: flex-end; gap: 10px; }
+        button { flex: 1; padding: 12px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; transition: background 0.2s; color: white; }
+        button.add { background-color: #1a73e8; }
+        button.add:hover { background-color: #1557b0; }
+        button.reset { background-color: #ea4335; }
+        button.reset:hover { background-color: #b31412; }
+
+        /* Timetable Grid */
+        .table-container { overflow-x: auto; margin-top: 20px; border-radius: 8px; border: 1px solid #ddd; }
+        table { width: 100%; border-collapse: collapse; min-width: 1000px; }
+        th, td { border: 1px solid #cce0ff; padding: 10px 5px; text-align: center; height: 60px; font-size: 13px; width: 12%; }
+        
+        /* Headers */
+        thead tr:first-child th { background-color: #1a73e8; color: white; border-color: #1557b0; }
+        thead tr:nth-child(2) th { background-color: #f1f3f4; color: #555; font-size: 0.9em; }
+        tbody th { background-color: #f8f9fa; color: #333; font-weight: bold; width: 50px; }
+
+        /* Lunch Break */
+        .lunch { background-color: #ffe0b2; color: #e65100; font-weight: bold; writing-mode: vertical-rl; text-orientation: upright; padding: 0 5px; width: 40px; }
+
+        /* Slots & Conflicts */
+        .slot-cell { position: relative; transition: background 0.2s; }
+        .filled { background-color: #e6f4ea; border: 2px solid #34a853 !important; color: #137333; cursor: pointer; }
+        .conflict { background-color: #fce8e6 !important; border: 2px solid #ea4335 !important; animation: shake 0.3s; }
+        
+        /* Course Details inside cell */
+        .cell-code { font-weight: bold; font-size: 1.1em; display: block; }
+        .cell-faculty { font-size: 0.85em; display: block; margin-top: 2px; }
+        .cell-venue { font-size: 0.75em; color: #666; display: block; margin-top: 2px; }
+
+        /* Registered List */
+        .selected-list { margin-top: 30px; border-top: 2px solid #eee; padding-top: 20px; }
+        .course-tag { display: inline-flex; align-items: center; background: white; border: 1px solid #d2e3fc; padding: 8px 15px; border-radius: 20px; margin: 5px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .course-tag strong { color: #1a73e8; margin-right: 8px; }
+        .course-tag span.remove { margin-left: 10px; color: #ea4335; cursor: pointer; font-weight: bold; font-size: 1.2em; padding: 0 5px; }
+        .course-tag span.remove:hover { background: #fce8e6; border-radius: 50%; }
+
+        #message { min-height: 24px; margin-bottom: 10px; text-align: center; font-weight: bold; color: #ea4335; }
+
+        @keyframes shake {
+            0% { transform: translateX(0); } 25% { transform: translateX(-5px); } 50% { transform: translateX(5px); } 75% { transform: translateX(-5px); } 100% { transform: translateX(0); }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Winter 2025-26 Registration Planner</h1>
+    
+    <div class="controls">
+        <div class="control-group">
+            <label>1. Select Course</label>
+            <select id="courseSelect" onchange="loadOptions()">
+                <option value="">-- Choose Course --</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <label>2. Select Faculty & Slot</label>
+            <select id="optionSelect">
+                <option value="">-- First Select Course --</option>
+            </select>
+        </div>
+        <div class="btn-group">
+            <button class="add" onclick="addClass()">+ Add Class</button>
+            <button class="reset" onclick="resetTable()">Reset All</button>
+        </div>
+    </div>
+
+    <div id="message"></div>
+
+    <div class="table-container">
+        <table id="timetable">
+            <thead>
+                <tr>
+                    <th rowspan="2">Day</th>
+                    <th>08:30 - 10:00</th>
+                    <th>10:05 - 11:35</th>
+                    <th>11:40 - 13:10</th>
+                    <th rowspan="8" class="lunch">LUNCH</th>
+                    <th>13:15 - 14:45</th>
+                    <th>14:50 - 16:20</th>
+                    <th>16:25 - 17:55</th>
+                    <th>18:00 - 19:30</th>
+                </tr>
+                <tr>
+                    </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <div class="selected-list">
+        <h3>Registered Courses:</h3>
+        <div id="registeredContainer"></div>
+    </div>
+</div>
+
+<script>
+    // --- FULL COURSE DATA FROM PDFS ---
+    const courses = [
+        {
+            code: "CDS3005", title: "Foundations of Data Science", credits: "3",
+            options: [
+                { slot: "A14+D11", venue: "AR-203", faculty: "MONICA" },
+                { slot: "A24+E21", venue: "AR-103", faculty: "ABHINAV KUMAR" },
+                { slot: "A24+E21", venue: "AB02-316", faculty: "MOHD RAFI LONE" },
+                { slot: "A24+E21", venue: "AB02-330", faculty: "KANNAIYA RAJA N" },
+                { slot: "A24+E21", venue: "AB02-311", faculty: "VELMURUGAN L" },
+                { slot: "A24+E21", venue: "AB02-414", faculty: "ASHFAQ AHMAD NAJAR" },
+                { slot: "B11+B12", venue: "AB02-409", faculty: "SHAGUN SHARMA" },
+                { slot: "B14+B23", venue: "AB02-316", faculty: "VIPIN" },
+                { slot: "B14+D21", venue: "LC-207", faculty: "DAOOD SALEEM" },
+                { slot: "B21+E14", venue: "AB02-408", faculty: "VIVEK" },
+                { slot: "B22+B24", venue: "AB02-401", faculty: "MOHD RAFI LONE" },
+                { slot: "B22+B24", venue: "AB02-402", faculty: "ASHFAQ AHMAD NAJAR" },
+                { slot: "B23+E22", venue: "AR-103", faculty: "ABHINAV KUMAR" },
+                { slot: "C11+C12", venue: "LC-207", faculty: "MOHAMMAD SULTAN" },
+                { slot: "D11+D12", venue: "LC-207", faculty: "DAOOD SALEEM" },
+                { slot: "D11+D12", venue: "AB02-311", faculty: "SHAGUN SHARMA" },
+                { slot: "F11+F12", venue: "AB02-429", faculty: "A.V.R MAYURI" },
+                { slot: "F11+F12", venue: "AB02-316", faculty: "S. PERIYANAYAGI" },
+                { slot: "F11+F12", venue: "AB02-301", faculty: "MANORMA CHOUHAN" },
+                { slot: "F11+F12", venue: "AB02-409", faculty: "VIPIN" },
+                { slot: "F11+F12", venue: "AB02-428", faculty: "VISHAL SINGH" }
+            ]
+        },
+        {
+            code: "CSE3006", title: "Computer Networks", credits: "4",
+            options: [
+                { slot: "A11+A12+A13", venue: "AB-532", faculty: "KAMLESH CHANDRAVANSHI" },
+                { slot: "A11+A12+A13", venue: "AR-302", faculty: "JITENDRA PRATAP SINGH MATHUR" },
+                { slot: "A14+D11+D12", venue: "AR-202", faculty: "GAURAV SONI" },
+                { slot: "A14+D11+D12", venue: "AB02-115", faculty: "ANKUR JAIN" },
+                { slot: "A14+D11+D12", venue: "AR-303", faculty: "AJAY SHARMA" },
+                { slot: "A21+A22+A23", venue: "AR-202", faculty: "GAURAV SONI" },
+                { slot: "A21+A22+A23", venue: "LC-104", faculty: "SHAHANA GAJALA QURESHI" },
+                { slot: "A21+A22+A23", venue: "AR-303", faculty: "AJAY SHARMA" },
+                { slot: "A24+E21+F22", venue: "AB02-230", faculty: "KOMARASAMY G" },
+                { slot: "A24+E21+F22", venue: "AR-302", faculty: "Sajjad Ahmed" },
+                { slot: "A24+E21+F22", venue: "AR-202", faculty: "VELMANI R" },
+                { slot: "B11+B12+B13", venue: "AR-202", faculty: "SHAHANA GAJALA QURESHI" },
+                { slot: "B11+B12+B13", venue: "AB02-115", faculty: "ADARSH PATEL" },
+                { slot: "B11+B12+B13", venue: "AR-102", faculty: "VIJAY BIRCHHA" },
+                { slot: "B21+E14+E22", venue: "AB02-231", faculty: "KOMARASAMY G" },
+                { slot: "B21+E14+E22", venue: "AR-202", faculty: "PRATOSH KUMAR PAL" },
+                { slot: "B22+B24+F21", venue: "AB-532", faculty: "PRATOSH KUMAR PAL" },
+                { slot: "B22+B24+F21", venue: "AR-303", faculty: "Sajjad Ahmed" },
+                { slot: "B22+B24+F21", venue: "AR-302", faculty: "VELMANI R" },
+                { slot: "C11+C12+C13", venue: "AR-302", faculty: "JITENDRA PRATAP SINGH MATHUR" },
+                { slot: "C14+E11+E12", venue: "AB02-231", faculty: "MD AJAZ RAB" },
+                { slot: "C14+E11+E12", venue: "LC-104", faculty: "KAMLESH CHANDRAVANSHI" },
+                { slot: "C14+E11+E12", venue: "AB02-401", faculty: "ANKUR JAIN" },
+                { slot: "C14+E11+E12", venue: "AB02-115", faculty: "ADARSH PATEL" }
+            ]
+        },
+        {
+            code: "MAT3002", title: "Applied Linear Algebra", credits: "3",
+            options: [
+                { slot: "A11+A12", venue: "AB-117", faculty: "DIP" },
+                { slot: "A11+A12", venue: "AB-218", faculty: "NEHA RAMESH GIRHE" },
+                { slot: "A21+A22", venue: "AB-127", faculty: "DONDU HARISH BABU" },
+                { slot: "A21+A22", venue: "AB-218", faculty: "MOSTAID AHMED" },
+                { slot: "A21+A22", venue: "AB-102", faculty: "BENEVATHO JAISON A" },
+                { slot: "B11+B12", venue: "AB-102", faculty: "AKSHARA MAKRARIYA" },
+                { slot: "B11+B12", venue: "AB-228", faculty: "MOSTAID AHMED" },
+                { slot: "B11+B12", venue: "AB-127", faculty: "PRASHANT KUMAR PANDEY" },
+                { slot: "B14+B23", venue: "AB-217", faculty: "RANJITHA" },
+                { slot: "B14+D21", venue: "AB-117", faculty: "DIP" },
+                { slot: "B21+E14", venue: "AB-127", faculty: "ASHISH" },
+                { slot: "B23+D21", venue: "AB-127", faculty: "DONDU HARISH BABU" },
+                { slot: "C11+C12", venue: "AB-126", faculty: "JUHI KESARWANI" },
+                { slot: "C11+C12", venue: "AB-115", faculty: "FEEROZ" },
+                { slot: "C11+C12", venue: "AB-114", faculty: "DILEEP KUMAR" },
+                { slot: "D11+D12", venue: "AB-217", faculty: "PALAS MANDAL" },
+                { slot: "D11+D12", venue: "AB-218", faculty: "MOSTAID AHMED" },
+                { slot: "E11+E12", venue: "AB-127", faculty: "JUHI KESARWANI" },
+                { slot: "E11+E12", venue: "AB-218", faculty: "PALAS MANDAL" },
+                { slot: "E14+E22", venue: "AB-126", faculty: "FEEROZ" },
+                { slot: "E14+E22", venue: "AB-117", faculty: "DILEEP KUMAR" },
+                { slot: "F11+F12", venue: "AB-127", faculty: "ASHISH" },
+                { slot: "F11+F12", venue: "AB-114", faculty: "PRASHANT KUMAR PANDEY" },
+                { slot: "F11+F12", venue: "AB-217", faculty: "MOSTAID AHMED" }
+            ]
+        },
+        {
+            code: "CSE3016", title: "AWS Solution Architect", credits: "4",
+            options: [
+                { slot: "A11+A12+A13", venue: "AB02-127-Audi1", faculty: "ANAND MOTWANI" },
+                { slot: "A11+A12+A13", venue: "AB02-429", faculty: "A.V.R MAYURI" },
+                { slot: "A11+A12+A13", venue: "207", faculty: "RAVI VERMA" },
+                { slot: "A11+A12+A13", venue: "AB02-404", faculty: "BHUPENDRA PANCHAL" },
+                { slot: "A11+A12+A13", venue: "AB02-325", faculty: "ANTIMA JAIN" },
+                { slot: "A14+D11+D12", venue: "AB02-401", faculty: "ANJU SHUKLA" },
+                { slot: "A14+D11+D12", venue: "AB02-429", faculty: "ANTIMA JAIN" },
+                { slot: "A21+A22+A23", venue: "AB02-403", faculty: "VIVEK" },
+                { slot: "A24+E21+F22", venue: "LC-207", faculty: "G. GANESAN" },
+                { slot: "A24+E21+F22", venue: "AB02-306", faculty: "VIVEK" },
+                { slot: "B11+B12+B13", venue: "LC-207", faculty: "JYOTI CHAUHAN" },
+                { slot: "B11+B12+B13", venue: "AB02-401", faculty: "ANJU SHUKLA" },
+                { slot: "B21+E14+E22", venue: "AR-203", faculty: "HARIHARASITARAMAN S" },
+                { slot: "B21+E14+E22", venue: "AB02-316", faculty: "RAMRAJ" },
+                { slot: "B22+B24+F21", venue: "AR-002", faculty: "G. GANESAN" },
+                { slot: "C11+C12+C13", venue: "AR203", faculty: "HARIHARASITARAMAN S" },
+                { slot: "C11+C12+C13", venue: "LC-002", faculty: "RAVI VERMA" },
+                { slot: "C11+C12+C13", venue: "AB02-414", faculty: "BHUPENDRA PANCHAL" },
+                { slot: "C14+E11+E12", venue: "AB02-128-Audi2", faculty: "ANAND MOTWANI" },
+                { slot: "C14+E11+E12", venue: "LC-207", faculty: "JYOTI CHAUHAN" },
+                { slot: "C21+F11+F12", venue: "AB02-402", faculty: "RAMRAJ" }
+            ]
+        },
+        {
+            code: "CSE3012", title: "Mobile Application Development", credits: "3",
+            options: [
+                { slot: "A11+A12", venue: "AB02-409", faculty: "JALALUDDIN KHAN" },
+                { slot: "A21+A22", venue: "AB02-306", faculty: "SHAGUN SHARMA" },
+                { slot: "A24+E21", venue: "AB02-409", faculty: "SATYABRATA NATH" },
+                { slot: "B11+B12", venue: "AR-303", faculty: "DAOOD SALEEM" },
+                { slot: "B11+B12", venue: "AB02-408", faculty: "LOKESH" },
+                { slot: "B21+E14", venue: "AR-103", faculty: "G.PRABU KANNA" },
+                { slot: "B21+E14", venue: "AB02-330", faculty: "SHWETA SAXENA" },
+                { slot: "B22+B24", venue: "AR-103", faculty: "G.PRABU KANNA" },
+                { slot: "B22+B24", venue: "AB02-404", faculty: "SATYABRATA NATH" },
+                { slot: "B22+B24", venue: "AB02-403", faculty: "T. VENKATESWARA RAO" },
+                { slot: "C11+C12", venue: "AB02-408", faculty: "JALALUDDIN KHAN" },
+                { slot: "C11+C12", venue: "AB02-409", faculty: "MOSES DIAN S" },
+                { slot: "C11+C12", venue: "AR-103", faculty: "PRAMOD KUMAR BHATT" }
+            ]
+        },
+        {
+            code: "CSE3009", title: "Parallel and Distributed Computing", credits: "4",
+            options: [
+                { slot: "A14+D11+D12", venue: "AB02-408", faculty: "MOHD. ISHRAT" },
+                { slot: "A21+A22+A23", venue: "AB02-316", faculty: "SANAT JAIN" },
+                { slot: "A24+E21+F22", venue: "AB02-429", faculty: "M. SURESH" },
+                { slot: "A24+E21+F22", venue: "AB02-401", faculty: "SIVABALAN" },
+                { slot: "B11+B12+B13", venue: "AB02-429", faculty: "E. NIRMALA" },
+                { slot: "B11+B12+B13", venue: "AB02-403", faculty: "SANAT JAIN" },
+                { slot: "B11+B12+B13", venue: "AB02-316", faculty: "SHAFIUL ALOM" },
+                { slot: "B14+B23+D21", venue: "AB02-306", faculty: "SHAFIUL ALOM" },
+                { slot: "B22+B24+F21", venue: "AB02-429", faculty: "M. SURESH" },
+                { slot: "B22+B24+F21", venue: "AB02-325", faculty: "SIVABALAN" },
+                { slot: "B22+B24+F21", venue: "AB02-414", faculty: "VIPIN" },
+                { slot: "C11+C12+C13", venue: "AB02-403", faculty: "SIVABALAN" },
+                { slot: "C14+E11+E12", venue: "AB02-325", faculty: "MOHD. ISHRAT" }
+            ]
+        },
+        {
+            code: "CSE4019", title: "Advanced Java Programming", credits: "3",
+            options: [
+                { slot: "A11+A12", venue: "AB02-311", faculty: "VISHAL SINGH" },
+                { slot: "A11+A12", venue: "AB02-414", faculty: "J. SHARMILA JOSEPH" },
+                { slot: "A22+A23", venue: "AR-002", faculty: "RAM" },
+                { slot: "A24+E21", venue: "AB02-127-Audi1", faculty: "DEVARAJU S" },
+                { slot: "B11+B12", venue: "AR-203", faculty: "SANDEEP MONGA" },
+                { slot: "B14+B23", venue: "AB02-230", faculty: "PRISCILLA DINKAR MOYYA" },
+                { slot: "B14+B23", venue: "AB02-311", faculty: "LOKESH" },
+                { slot: "B14+D21", venue: "AB02-404", faculty: "PRAVEEN KUMAR TYAGI" },
+                { slot: "B14+D21", venue: "AB02-401", faculty: "MOHD. ISHRAT" },
+                { slot: "B14+D21", venue: "AB02-423", faculty: "VANDANA SHAKYA" },
+                { slot: "B21+E14", venue: "AB02-401", faculty: "DEVARAJU S" },
+                { slot: "B21+E14", venue: "AB02-325", faculty: "SANAT JAIN" },
+                { slot: "B21+E14", venue: "AB02-306", faculty: "G.R. HEMALAKSHMI" },
+                { slot: "B22+B24", venue: "LC-207", faculty: "J. MANIKANDAN" },
+                { slot: "B24+F21", venue: "AB02-306", faculty: "PRAVEEN KUMAR TYAGI" },
+                { slot: "C11+C12", venue: "AB02-311", faculty: "PRISCILLA DINKAR MOYYA" },
+                { slot: "D11+D12", venue: "AB02-127-Audi1", faculty: "VISHAL SINGH" },
+                { slot: "D11+D12", venue: "AB02-409", faculty: "VANDANA SHAKYA" },
+                { slot: "D11+D12", venue: "AB02-414", faculty: "J. SHARMILA JOSEPH" },
+                { slot: "E11+E12", venue: "AR-103", faculty: "RIZWAN UR RAHMAN" },
+                { slot: "E11+E12", venue: "AB02-429", faculty: "MURUGESWARI K" },
+                { slot: "F11+F12", venue: "AB02-414", faculty: "J. SHARMILA JOSEPH" },
+                { slot: "F11+F12", venue: "AB02-408", faculty: "LOKESH" },
+                { slot: "F11+F12", venue: "AR-203", faculty: "SANDEEP MONGA" }
+            ]
+        }
+    ];
+
+    // --- SLOT MAPPING ---
+    const slotMap = {
+        // MONDAY
+        "A11": [0,0], "B11": [0,1], "C11": [0,2], "A21": [0,3], "A14": [0,4], "B21": [0,5], "C21": [0,6],
+        // TUESDAY
+        "D11": [1,0], "E11": [1,1], "F11": [1,2], "D21": [1,3], "E14": [1,4], "E21": [1,5], "F21": [1,6],
+        // WEDNESDAY
+        "A12": [2,0], "B12": [2,1], "C12": [2,2], "A22": [2,3], "B14": [2,4], "B22": [2,5], "A24": [2,6],
+        // THURSDAY
+        "D12": [3,0], "E12": [3,1], "F12": [3,2], "D22": [3,3], "F14": [3,4], "E22": [3,5], "F22": [3,6],
+        // FRIDAY
+        "A13": [4,0], "B13": [4,1], "C13": [4,2], "A23": [4,3], "C14": [4,4], "B23": [4,5], "B24": [4,6],
+        // SATURDAY
+        "D13": [5,0], "E13": [5,1], "F13": [5,2], "D23": [5,3], "D14": [5,4], "D24": [5,5], "E23": [5,6]
+    };
+
+    let selectedCourses = [];
+
+    function init() {
+        const select = document.getElementById('courseSelect');
+        courses.forEach((c, index) => {
+            let opt = document.createElement('option');
+            opt.value = index;
+            opt.innerText = c.code + " - " + c.title;
+            select.appendChild(opt);
+        });
+        renderGrid();
+    }
+
+    function renderGrid() {
+        const tbody = document.querySelector('#timetable tbody');
+        tbody.innerHTML = '';
+        const days = ["MON", "TUE", "WED", "THU", "FRI", "SAT"];
+        
+        // Default text matrix
+        const defaultSlots = [
+            ["A11", "B11", "C11", "A21", "A14", "B21", "C21"],
+            ["D11", "E11", "F11", "D21", "E14", "E21", "F21"],
+            ["A12", "B12", "C12", "A22", "B14", "B22", "A24"],
+            ["D12", "E12", "F12", "D22", "F14", "E22", "F22"],
+            ["A13", "B13", "C13", "A23", "C14", "B23", "B24"],
+            ["D13", "E13", "F13", "D23", "D14", "D24", "E23"]
+        ];
+
+        for(let r=0; r<6; r++) {
+            let tr = document.createElement('tr');
+            tr.innerHTML = `<th>${days[r]}</th>`;
+            
+            for(let c=0; c<7; c++) {
+                let cellId = `cell-${r}-${c}`;
+                let defaultText = defaultSlots[r][c];
+                tr.innerHTML += `<td id="${cellId}" class="slot-cell" data-slot="${defaultText}">${defaultText}</td>`;
+            }
+            tbody.appendChild(tr);
+        }
+        
+        // Highlight logic
+        selectedCourses.forEach(sel => {
+            const slots = parseSlots(sel.slot);
+            slots.forEach(s => {
+                if(slotMap[s]) {
+                    const [r, c] = slotMap[s];
+                    const cell = document.getElementById(`cell-${r}-${c}`);
+                    if(cell) {
+                        cell.classList.add('filled');
+                        cell.innerHTML = `
+                            <span class="cell-code">${sel.code}</span>
+                            <span class="cell-faculty">${sel.faculty}</span>
+                            <span class="cell-venue">${sel.venue}</span>
+                        `;
+                    }
+                }
+            });
+        });
+        
+        renderList();
+    }
+
+    function loadOptions() {
+        const courseIdx = document.getElementById('courseSelect').value;
+        const optSelect = document.getElementById('optionSelect');
+        optSelect.innerHTML = '<option value="">-- Select Faculty/Slot --</option>';
+        
+        if(courseIdx === "") return;
+
+        const course = courses[courseIdx];
+        course.options.forEach((opt, idx) => {
+            let el = document.createElement('option');
+            el.value = idx;
+            // Format: SLOT - Faculty - Venue
+            el.innerText = `[${opt.slot}] ${opt.faculty} (${opt.venue})`;
+            optSelect.appendChild(el);
+        });
+    }
+
+    function parseSlots(slotString) {
+        // Robust split for +, -, space
+        return slotString.split(/[\+\-\s]+/).map(s => s.trim());
+    }
+
+    function addClass() {
+        const msg = document.getElementById('message');
+        msg.innerText = "";
+        
+        const courseIdx = document.getElementById('courseSelect').value;
+        const optIdx = document.getElementById('optionSelect').value;
+
+        if(courseIdx === "" || optIdx === "") {
+            msg.innerText = "Please select a course and an option.";
+            return;
+        }
+
+        const course = courses[courseIdx];
+        const option = course.options[optIdx];
+
+        // 1. Check if course exists
+        if(selectedCourses.find(c => c.code === course.code)) {
+            msg.innerText = `You have already added ${course.code}. Remove it first to change faculty.`;
+            return;
+        }
+
+        // 2. Check conflicts
+        const newSlots = parseSlots(option.slot);
+        let conflict = false;
+        let conflictingSlot = "";
+        let conflictingCourse = "";
+
+        newSlots.forEach(s => {
+            if(slotMap[s]) {
+                const [r, c] = slotMap[s];
+                selectedCourses.forEach(existing => {
+                    const existingSlots = parseSlots(existing.slot);
+                    if(existingSlots.includes(s)) {
+                        conflict = true;
+                        conflictingSlot = s;
+                        conflictingCourse = existing.code;
+                        
+                        // Visual Shake
+                        let cell = document.getElementById(`cell-${r}-${c}`);
+                        if(cell) {
+                            cell.classList.add('conflict');
+                            setTimeout(() => cell.classList.remove('conflict'), 1000);
+                        }
+                    }
+                });
+            }
+        });
+
+        if(conflict) {
+            msg.innerText = `Conflict detected at slot ${conflictingSlot} with ${conflictingCourse}!`;
+            return;
+        }
+
+        // 3. Add
+        selectedCourses.push({
+            code: course.code,
+            title: course.title,
+            faculty: option.faculty,
+            slot: option.slot,
+            venue: option.venue
+        });
+
+        renderGrid();
+    }
+
+    function removeCourse(code) {
+        selectedCourses = selectedCourses.filter(c => c.code !== code);
+        renderGrid();
+    }
+
+    function renderList() {
+        const container = document.getElementById('registeredContainer');
+        container.innerHTML = '';
+        selectedCourses.forEach(c => {
+            let div = document.createElement('div');
+            div.className = 'course-tag';
+            div.innerHTML = `
+                <strong>${c.code}</strong> 
+                ${c.faculty} 
+                <span style="font-size:0.8em; color:#666; margin-left:5px">(${c.slot})</span>
+                <span class="remove" onclick="removeCourse('${c.code}')">×</span>
+            `;
+            container.appendChild(div);
+        });
+    }
+
+    function resetTable() {
+        selectedCourses = [];
+        renderGrid();
+        document.getElementById('message').innerText = "";
+    }
+
+    // Init
+    init();
+
+</script>
+
+</body>
+</html>
